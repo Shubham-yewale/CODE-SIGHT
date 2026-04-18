@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CodeSight | Adaptive Intelligence</title>
+  <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --glass: rgba(6, 16, 40, 0.72);
+      --glass-raised: rgba(10, 22, 54, 0.85);
+      --line: rgba(80, 140, 255, 0.18);
+      --line-soft: rgba(60, 110, 220, 0.1);
+      --line-bright: rgba(100, 170, 255, 0.35);
+      --text: #c8dcff;
+      --text-sec: #5a7ab8;
+      --text-dim: #2a3f6a;
+      --accent: #3d8bff;
+      --green: #00e5a0;
+      --red: #ff4a6e;
+      --yellow: #ffc73a;
+      --radius: 16px;
+      --radius-lg: 20px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Oxanium', sans-serif;
+      background: #01050f;
+      color: var(--text);
+    }
+
+    /* ── THREE.JS CANVAS ── */
+    #bg-canvas {
+      position: fixed; inset: 0; z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ── SCANLINE OVERLAY ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.08) 2px,
+        rgba(0,0,0,0.08) 4px
+      );
+    }
+
+    /* ── VIGNETTE ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 50%, rgba(0,5,20,0.7) 100%);
+    }
+
+    /* ── MAIN LAYOUT ── */
+    .app {
+      position: relative; z-index: 2;
+      display: grid;
+      grid-template-columns: 270px 1fr 360px;
+      gap: 10px;
+      height: 100vh;
+      padding: 10px;
+      perspective: 1200px;
+    }
+
+    /* ── GLASS PANEL ── */
+    .panel {
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      backdrop-filter: blur(24px) saturate(1.6);
+      -webkit-backdrop-filter: blur(24px) saturate(1.6);
+      box-shadow:
+        0 0 0 1px rgba(100,160,255,0.08) inset,
+        0 8px 40px rgba(0,10,40,0.7),
+        0 0 80px rgba(30,80,255,0.06);
+      min-height: 0;
+      overflow: hidden;
+      transform-style: preserve-3d;
+      transition: transform 0.4s cubic-bezier(.22,.68,0,1.2), box-shadow 0.3s;
+    }
+    .panel:hover {
+      box-shadow:
+        0 0 0 1px rgba(100,180,255,0.18) inset,
+        0 12px 60px rgba(0,10,50,0.8),
+        0 0 120px rgba(40,100,255,0.12);
+    }
+    .left { transform: rotateY(3deg) rotateX(-1deg); }
+    .left:hover { transform: rotateY(1deg) rotateX(0deg); }
+    .right { transform: rotateY(-3deg) rotateX(-1deg); }
+    .right:hover { transform: rotateY(-1deg) rotateX(0deg); }
+    .center { transform: rotateX(-0.5deg); }
+
+    /* ── NEON TOP EDGE ── */
+    .panel::before {
+      content: '';
+      position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(80,150,255,0.6), transparent);
+      border-radius: 50%;
+    }
+
+    /* ── CORNER ACCENTS ── */
+    .panel::after {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      border-radius: var(--radius-lg);
+      background:
+        linear-gradient(135deg, rgba(60,130,255,0.06) 0%, transparent 40%),
+        linear-gradient(315deg, rgba(0,200,150,0.04) 0%, transparent 40%);
+      pointer-events: none;
+    }
+
+    /* ── LEFT PANEL ── */
+    .left { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+    .brand {
+      display: flex; align-items: center; gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .logo {
+      width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+      background: linear-gradient(135deg, #1a4fd8 0%, #0dd4aa 100%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 20px rgba(30,120,255,0.5), 0 0 40px rgba(0,200,150,0.2);
+      animation: logoPulse 3s ease-in-out infinite;
+    }
+    @keyframes logoPulse {
+      0%, 100% { box-shadow: 0 0 20px rgba(30,120,255,0.5), 0 0 40px rgba(0,200,150,0.2); }
+      50% { box-shadow: 0 0 30px rgba(30,120,255,0.8), 0 0 60px rgba(0,200,150,0.35); }
+    }
+    .logo svg { width: 18px; height: 18px; }
+    .brand-name { font-size: 16px; font-weight: 800; color: #e0eeff; letter-spacing: 1px; text-transform: uppercase; }
+    .brand-sub { font-size: 9px; color: var(--text-sec); letter-spacing: 2px; text-transform: uppercase; margin-top: 1px; }
+
+    .section-label {
+      font-size: 9px; font-weight: 700; color: var(--text-dim);
+      text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 6px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .section-label::after {
+      content: ''; flex: 1; height: 1px; background: var(--line-soft);
+    }
+
+    /* Run Button */
+    .run-btn {
+      width: 100%; padding: 12px; border-radius: 12px; border: none;
+      background: linear-gradient(90deg, #1a4fd8 0%, #0d9fff 50%, #0dd4aa 100%);
+      background-size: 200% 100%; background-position: 0% 0%;
+      color: #fff; font-family: 'Oxanium', sans-serif;
+      font-weight: 800; font-size: 13px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background-position 0.4s, transform 0.15s, box-shadow 0.3s;
+      letter-spacing: 1px; text-transform: uppercase;
+      box-shadow: 0 4px 20px rgba(20,100,255,0.4), 0 0 40px rgba(0,200,150,0.15);
+      position: relative; overflow: hidden;
+    }
+    .run-btn::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.1) 50%, transparent 100%);
+      transform: translateX(-100%); transition: transform 0.5s;
+    }
+    .run-btn:hover::after { transform: translateX(100%); }
+    .run-btn:hover { background-position: 100% 0%; box-shadow: 0 6px 30px rgba(20,120,255,0.6), 0 0 60px rgba(0,220,160,0.25); transform: translateY(-1px); }
+    .run-btn:active { transform: translateY(0) scale(0.98); }
+    .run-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+    .run-btn.loading .spinner { display: block; }
+    .run-btn.loading .btn-icon { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; }
+    .stat {
+      border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 6px;
+      background: rgba(5,12,35,0.6); text-align: center;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .stat:hover { border-color: var(--line); background: rgba(10,20,50,0.7); }
+    .stat .v { font-family: 'JetBrains Mono', monospace; font-size: 17px; font-weight: 700; }
+    .stat .k { font-size: 8.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.6px; margin-top: 2px; }
+    .stat.accepted .v { color: var(--green); text-shadow: 0 0 10px rgba(0,229,160,0.5); }
+    .stat.rejected .v { color: var(--red); text-shadow: 0 0 10px rgba(255,74,110,0.5); }
+    .stat.suppressed .v { color: var(--yellow); text-shadow: 0 0 10px rgba(255,199,58,0.4); }
+
+    /* Recent */
+    .refresh-btn {
+      width: 100%; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--line-soft);
+      background: rgba(5,12,35,0.5); color: var(--text-sec);
+      font-family: 'Oxanium', sans-serif; font-size: 11px; letter-spacing: 0.5px;
+      cursor: pointer; display: flex; align-items: center; gap: 6px; margin-bottom: 7px;
+      transition: all 0.15s;
+    }
+    .refresh-btn:hover { background: rgba(15,30,70,0.7); border-color: var(--line); color: var(--text); }
+    .recent-list { display: flex; flex-direction: column; gap: 5px; max-height: 180px; overflow-y: auto; }
+    .recent-list::-webkit-scrollbar { width: 2px; }
+    .recent-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+    .recent-item {
+      border: 1px solid var(--line-soft); padding: 8px 10px; border-radius: 9px;
+      background: rgba(5,12,35,0.5); cursor: pointer;
+      transition: all 0.15s; font-size: 11px;
+    }
+    .recent-item:hover { background: rgba(15,30,70,0.7); border-color: var(--line); transform: translateX(3px); }
+    .recent-item .ri-top { display: flex; justify-content: space-between; align-items: center; }
+    .recent-item .ri-lang { font-size: 11px; font-weight: 700; color: #7ab3f8; letter-spacing: 0.5px; }
+    .recent-item .ri-score { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--green); }
+    .recent-item .ri-date { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+
+    /* ── CENTER PANEL ── */
+    .center { display: flex; flex-direction: column; }
+    .center-header {
+      height: 54px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px; border-bottom: 1px solid var(--line-soft); flex-shrink: 0;
+    }
+    .header-title { font-size: 11px; font-weight: 700; color: var(--text-sec); text-transform: uppercase; letter-spacing: 1.5px; }
+
+    .status-pill {
+      font-size: 10.5px; padding: 4px 12px; border-radius: 20px;
+      border: 1px solid var(--line-soft);
+      background: rgba(5,12,35,0.6);
+      color: var(--text-sec);
+      display: flex; align-items: center; gap: 6px; font-weight: 600; letter-spacing: 0.5px;
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); }
+    .status-pill.ready .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .status-pill.reviewing .dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; box-shadow: 0 0 8px var(--accent); }
+    .status-pill.error .dot { background: var(--red); box-shadow: 0 0 8px var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+    .workspace { flex:1; padding: 10px; min-height: 0; display: flex; flex-direction: column; }
+    .editor {
+      flex: 1; width: 100%; resize: none;
+      border: 1px solid var(--line-soft); border-radius: 12px;
+      background: rgba(2, 6, 20, 0.8);
+      color: #a8c8ff; padding: 16px;
+      font-family: 'JetBrains Mono', monospace; font-size: 12.5px; line-height: 1.7;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      backdrop-filter: blur(4px);
+    }
+    .editor:focus {
+      border-color: rgba(60,130,255,0.5);
+      box-shadow: 0 0 0 2px rgba(40,100,255,0.1), inset 0 0 30px rgba(20,60,200,0.05);
+    }
+    .editor::placeholder { color: var(--text-dim); }
+
+    /* ── RIGHT PANEL ── */
+    .right { display: flex; flex-direction: column; }
+    .right-header {
+      height: 54px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; border-bottom: 1px solid var(--line-soft); flex-shrink: 0;
+    }
+    #score-value {
+      font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 700;
+      color: var(--green);
+      text-shadow: 0 0 15px rgba(0,229,160,0.6);
+      transition: all 0.5s;
+    }
+
+    /* Score Panel */
+    .score-panel {
+      margin: 10px; padding: 14px;
+      border: 1px solid var(--line);
+      background: rgba(5,15,45,0.6);
+      border-radius: 14px;
+      display: flex; align-items: center; gap: 14px;
+      box-shadow: inset 0 1px 0 rgba(100,160,255,0.08);
+    }
+    .score-ring-wrap { position: relative; width: 64px; height: 64px; flex-shrink: 0; }
+    .score-ring-wrap svg { width: 64px; height: 64px; transform: rotate(-90deg); }
+    .score-ring-bg { fill: none; stroke: rgba(30,60,120,0.5); stroke-width: 5; }
+    .score-ring-fill {
+      fill: none; stroke: var(--green); stroke-width: 5; stroke-linecap: round;
+      stroke-dasharray: 175; stroke-dashoffset: 175;
+      transition: stroke-dashoffset 0.8s cubic-bezier(.4,0,.2,1), stroke 0.3s;
+      filter: drop-shadow(0 0 4px var(--green));
+    }
+    .score-ring-val {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+      font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 700; color: #e0eeff;
+    }
+    .score-meta .score-label { font-size: 9.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+    .score-big { font-family: 'JetBrains Mono', monospace; font-size: 30px; font-weight: 700; color: var(--green); line-height: 1; text-shadow: 0 0 20px rgba(0,229,160,0.5); transition: all 0.5s; }
+    .lang-tag {
+      display: inline-flex; align-items: center; gap: 5px; margin-top: 7px;
+      font-size: 9.5px; font-weight: 700; padding: 3px 9px; border-radius: 20px;
+      border: 1px solid var(--line-soft); background: rgba(5,12,35,0.6);
+      color: var(--text-sec); text-transform: uppercase; letter-spacing: 0.8px;
+    }
+
+    /* Issues scroll */
+    .review-scroll {
+      flex: 1; overflow-y: auto; padding: 0 10px 10px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .review-scroll::-webkit-scrollbar { width: 2px; }
+    .review-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 2px; }
+
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 10px; color: var(--text-dim); padding: 30px 0;
+    }
+    .empty-state p { font-size: 11.5px; letter-spacing: 0.5px; }
+
+    .issue {
+      border: 1px solid var(--line-soft);
+      background: rgba(5,12,35,0.55);
+      border-radius: 12px; padding: 11px 13px;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+      backdrop-filter: blur(4px);
+    }
+    .issue:hover { border-color: var(--line); background: rgba(10,22,55,0.7); transform: translateX(-2px); }
+    .issue.sev-critical { border-left: 3px solid var(--red); box-shadow: -4px 0 12px rgba(255,74,110,0.1); }
+    .issue.sev-warning { border-left: 3px solid var(--yellow); box-shadow: -4px 0 12px rgba(255,199,58,0.08); }
+    .issue.sev-suggestion { border-left: 3px solid var(--accent); box-shadow: -4px 0 12px rgba(60,140,255,0.08); }
+    .issue.sev-praise { border-left: 3px solid var(--green); box-shadow: -4px 0 12px rgba(0,229,160,0.08); }
+
+    .issue-header { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
+    .sev-badge {
+      font-size: 9px; font-weight: 800; padding: 2px 8px; border-radius: 4px;
+      text-transform: uppercase; letter-spacing: 0.8px;
+    }
+    .sev-badge.critical { background: rgba(255,74,110,0.12); color: var(--red); border: 1px solid rgba(255,74,110,0.25); }
+    .sev-badge.warning { background: rgba(255,199,58,0.1); color: var(--yellow); border: 1px solid rgba(255,199,58,0.22); }
+    .sev-badge.suggestion { background: rgba(60,140,255,0.1); color: #70b0ff; border: 1px solid rgba(60,140,255,0.22); }
+    .sev-badge.praise { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.22); }
+    .cat-badge {
+      font-size: 9.5px; color: var(--text-dim);
+      background: rgba(5,12,35,0.6); border: 1px solid var(--line-soft);
+      padding: 2px 7px; border-radius: 4px;
+    }
+    .line-badge {
+      font-size: 9.5px; color: var(--text-dim); margin-left: auto;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .issue-comment { font-size: 12px; color: #8aacdc; line-height: 1.55; }
+    .issue-suggestion {
+      margin-top: 8px; padding: 8px 10px;
+      background: rgba(2,6,20,0.7);
+      border: 1px solid var(--line-soft); border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      color: #6a9ee8; white-space: pre-wrap; line-height: 1.55;
+    }
+
+    .issue-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; }
+    .issue-btn {
+      border: 1px solid var(--line-soft);
+      background: rgba(5,12,35,0.5);
+      color: var(--text-sec); height: 30px; border-radius: 7px;
+      cursor: pointer; font-family: 'Oxanium', sans-serif;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.5px;
+      transition: all 0.15s;
+    }
+    .issue-btn.accept:hover { background: rgba(0,229,160,0.12); border-color: rgba(0,229,160,0.3); color: var(--green); box-shadow: 0 0 12px rgba(0,229,160,0.15); }
+    .issue-btn.reject:hover { background: rgba(255,74,110,0.1); border-color: rgba(255,74,110,0.25); color: var(--red); box-shadow: 0 0 12px rgba(255,74,110,0.12); }
+    .issue-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    .feedback-done {
+      margin-top: 9px; padding: 7px 10px; border-radius: 7px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .feedback-done.accepted { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.2); }
+    .feedback-done.rejected { background: rgba(255,74,110,0.08); color: var(--red); border: 1px solid rgba(255,74,110,0.2); }
+
+    .fix-banner {
+      border: 1px solid rgba(60,130,255,0.25); background: rgba(10,30,80,0.5);
+      border-radius: 12px; padding: 10px 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      box-shadow: 0 0 20px rgba(40,100,255,0.08);
+    }
+    .fix-banner-text { font-size: 11.5px; color: #70a8f5; font-weight: 600; letter-spacing: 0.3px; }
+    .fix-btn {
+      padding: 5px 13px; background: rgba(30,80,200,0.4);
+      border: 1px solid rgba(60,140,255,0.4);
+      color: #90c8ff; border-radius: 7px; cursor: pointer;
+      font-family: 'Oxanium', sans-serif; font-size: 11px; font-weight: 700;
+      white-space: nowrap; letter-spacing: 0.5px;
+      transition: all 0.15s;
+    }
+    .fix-btn:hover { background: rgba(40,100,220,0.6); box-shadow: 0 0 15px rgba(60,140,255,0.25); }
+
+    /* Toast */
+    .toast {
+      position: fixed; right: 18px; bottom: 22px; z-index: 100;
+      background: rgba(8,18,50,0.95);
+      border: 1px solid var(--line);
+      color: var(--text); padding: 10px 18px; border-radius: 12px;
+      font-size: 12.5px; display: none; font-family: 'Oxanium', sans-serif;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.6), 0 0 20px rgba(40,100,255,0.1);
+      animation: slideUp 0.2s ease;
+      backdrop-filter: blur(16px);
+    }
+    @keyframes slideUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    /* score colors */
+    .c-green { color: var(--green) !important; text-shadow: 0 0 20px rgba(0,229,160,0.5) !important; }
+    .c-yellow { color: var(--yellow) !important; text-shadow: 0 0 20px rgba(255,199,58,0.4) !important; }
+    .c-red { color: var(--red) !important; text-shadow: 0 0 20px rgba(255,74,110,0.4) !important; }
+    .ring-green { stroke: var(--green) !important; filter: drop-shadow(0 0 4px var(--green)) !important; }
+    .ring-yellow { stroke: var(--yellow) !important; filter: drop-shadow(0 0 4px var(--yellow)) !important; }
+    .ring-red { stroke: var(--red) !important; filter: drop-shadow(0 0 4px var(--red)) !important; }
+
+    /* summary chips */
+    .chip { font-size: 10px; padding: 3px 9px; border-radius: 20px; font-weight: 700; letter-spacing: 0.3px; }
+    .chip-red { background: rgba(255,74,110,0.1); color: var(--red); border: 1px solid rgba(255,74,110,0.2); }
+    .chip-blue { background: rgba(60,140,255,0.1); color: #70b0ff; border: 1px solid rgba(60,140,255,0.2); }
+    .chip-green { background: rgba(0,229,160,0.1); color: var(--green); border: 1px solid rgba(0,229,160,0.2); }
+  </style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div class="app">
+
+  <!-- LEFT -->
+  <aside class="panel left">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 18 18" fill="none">
+          <path d="M3 6l4 3-4 3M10 12h5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">CodeSight</div>
+        <div class="brand-sub">Adaptive Intelligence</div>
+      </div>
+    </div>
+
+    <button id="analyze-btn" class="run-btn">
+      <svg class="btn-icon" width="14" height="14" viewBox="0 0 14 14" fill="none">
+        <polygon points="3,2 12,7 3,12" fill="white"/>
+      </svg>
+      <div class="spinner"></div>
+      Run Review
+    </button>
+
+    <div>
+      <div class="section-label">Memory</div>
+      <div class="stats-grid">
+        <div class="stat accepted"><div id="accepted-count" class="v">0</div><div class="k">Accepted</div></div>
+        <div class="stat rejected"><div id="rejected-count" class="v">0</div><div class="k">Rejected</div></div>
+        <div class="stat suppressed"><div id="suppressed-count" class="v">0</div><div class="k">Suppressed</div></div>
+      </div>
+    </div>
+
+    <div style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="section-label">Recent Sessions</div>
+      <button id="refresh-recent" class="refresh-btn">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+          <path d="M10 6A4 4 0 1 1 6 2a4 4 0 0 1 2.83 1.17L10 2v3H7l1.1-1.1A2.5 2.5 0 1 0 8.5 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        Refresh
+      </button>
+      <div id="recent-list" class="recent-list"></div>
+    </div>
+  </aside>
+
+  <!-- CENTER -->
+  <section class="panel center">
+    <div class="center-header">
+      <div class="header-title">Code Editor</div>
+      <div id="status-pill" class="status-pill ready">
+        <div class="dot"></div>
+        <span id="status-text">Ready</span>
+      </div>
+    </div>
+    <div class="workspace">
+      <textarea id="code-input" class="editor" placeholder="Paste your source code here...&#10;&#10;Supports Python, JavaScript, TypeScript, Java, Go, and more."></textarea>
+    </div>
+  </section>
+
+  <!-- RIGHT -->
+  <aside class="panel right">
+    <div class="right-header">
+      <div class="header-title">Review Results</div>
+      <div id="score-value">--</div>
+    </div>
+
+    <div class="score-panel">
+      <div class="score-ring-wrap">
+        <svg viewBox="0 0 64 64">
+          <circle class="score-ring-bg" cx="32" cy="32" r="28"/>
+          <circle id="score-ring" class="score-ring-fill" cx="32" cy="32" r="28"/>
+        </svg>
+        <div id="score-ring-val" class="score-ring-val">--</div>
+      </div>
+      <div class="score-meta">
+        <div class="score-label">Quality Score</div>
+        <div id="score-panel-value" class="score-big c-green">--</div>
+        <div id="detected-lang" class="lang-tag">
+          <svg width="6" height="6" viewBox="0 0 6 6"><circle cx="3" cy="3" r="3" fill="currentColor" opacity="0.7"/></svg>
+          unknown
+        </div>
+      </div>
+    </div>
+
+    <div id="review-scroll" class="review-scroll">
+      <div class="empty-state">
+        <svg width="38" height="38" viewBox="0 0 38 38" fill="none" opacity="0.3">
+          <rect x="6" y="4" width="26" height="30" rx="3" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M12 13h14M12 19h14M12 25h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <p>Waiting for first review run.</p>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<!-- THREE.JS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════
+//  THREE.JS BACKGROUND SCENE
+// ═══════════════════════════════════════════
+(function() {
+  const canvas = document.getElementById('bg-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x01050f, 1);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(0, 0, 30);
+
+  // Fog
+  scene.fog = new THREE.FogExp2(0x01050f, 0.018);
+
+  // ── GRID FLOOR ──
+  const gridHelper = new THREE.GridHelper(100, 40, 0x0a2060, 0x060e28);
+  gridHelper.position.y = -12;
+  gridHelper.rotation.x = 0.1;
+  scene.add(gridHelper);
+
+  // ── FLOATING PARTICLES ──
+  const particleCount = 600;
+  const positions = new Float32Array(particleCount * 3);
+  const colors = new Float32Array(particleCount * 3);
+  for (let i = 0; i < particleCount; i++) {
+    positions[i*3]   = (Math.random() - 0.5) * 80;
+    positions[i*3+1] = (Math.random() - 0.5) * 50;
+    positions[i*3+2] = (Math.random() - 0.5) * 60 - 10;
+    const t = Math.random();
+    if (t < 0.5) { colors[i*3]=0.15; colors[i*3+1]=0.4; colors[i*3+2]=1.0; }
+    else if (t < 0.8) { colors[i*3]=0.0; colors[i*3+1]=0.9; colors[i*3+2]=0.6; }
+    else { colors[i*3]=0.4; colors[i*3+1]=0.6; colors[i*3+2]=1.0; }
+  }
+  const pgeo = new THREE.BufferGeometry();
+  pgeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  pgeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const pmat = new THREE.PointsMaterial({ size: 0.18, vertexColors: true, transparent: true, opacity: 0.7 });
+  const particles = new THREE.Points(pgeo, pmat);
+  scene.add(particles);
+
+  // ── WIREFRAME SPHERES ──
+  function makeSphere(r, seg, x, y, z, color, opacity) {
+    const geo = new THREE.SphereGeometry(r, seg, seg);
+    const mat = new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  }
+  const sphere1 = makeSphere(8, 14, -18, 6, -20, 0x1a4fd8, 0.08);
+  const sphere2 = makeSphere(5, 10, 20, -5, -15, 0x00d4a0, 0.07);
+  const sphere3 = makeSphere(3, 8, 5, 10, -10, 0x3d8bff, 0.1);
+
+  // ── FLOATING CODE PLANES (thin glowing quads) ──
+  function makePlane(w, h, x, y, z, color, opacity) {
+    const geo = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = (Math.random() - 0.5) * 0.5;
+    scene.add(mesh);
+    return mesh;
+  }
+  const planes = [
+    makePlane(6, 0.04, -12, 3, -8, 0x3d8bff, 0.3),
+    makePlane(4, 0.04, 15, -2, -12, 0x00e5a0, 0.25),
+    makePlane(8, 0.04, 3, -6, -6, 0x3d8bff, 0.2),
+    makePlane(3, 0.04, -8, -8, -10, 0x00e5a0, 0.2),
+    makePlane(5, 0.04, 18, 7, -14, 0x3d8bff, 0.15),
+  ];
+
+  // ── AMBIENT LIGHT ORBS (fake with meshes) ──
+  function makeOrb(r, x, y, z, color) {
+    const geo = new THREE.SphereGeometry(r, 8, 8);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.15 });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    scene.add(m);
+    return m;
+  }
+  const orb1 = makeOrb(4, -20, 8, -5, 0x1a4fd8);
+  const orb2 = makeOrb(3, 22, -6, -8, 0x00c88a);
+
+  // ── MOUSE PARALLAX ──
+  let mouseX = 0, mouseY = 0;
+  document.addEventListener('mousemove', e => {
+    mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ── ANIMATION LOOP ──
+  let t = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+    t += 0.008;
+
+    // Camera parallax
+    camera.position.x += (mouseX * 2 - camera.position.x) * 0.02;
+    camera.position.y += (-mouseY * 1.5 - camera.position.y) * 0.02;
+    camera.lookAt(scene.position);
+
+    // Rotate wireframe spheres
+    sphere1.rotation.x = t * 0.3; sphere1.rotation.y = t * 0.2;
+    sphere2.rotation.x = -t * 0.2; sphere2.rotation.y = t * 0.35;
+    sphere3.rotation.z = t * 0.4;
+
+    // Drift planes
+    planes.forEach((p, i) => {
+      p.position.y += Math.sin(t + i * 1.2) * 0.005;
+      p.position.x += Math.cos(t * 0.5 + i * 0.8) * 0.003;
+      p.material.opacity = 0.1 + Math.abs(Math.sin(t * 0.5 + i)) * 0.25;
+    });
+
+    // Particles drift
+    particles.rotation.y = t * 0.015;
+    particles.rotation.x = Math.sin(t * 0.1) * 0.05;
+
+    // Grid pulse
+    gridHelper.material.opacity = 0.3 + Math.sin(t * 0.5) * 0.1;
+
+    // Orb pulse
+    orb1.material.opacity = 0.08 + Math.abs(Math.sin(t * 0.7)) * 0.12;
+    orb2.material.opacity = 0.08 + Math.abs(Math.sin(t * 0.5 + 1)) * 0.1;
+
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+// ═══════════════════════════════════════════
+//  APP LOGIC
+// ═══════════════════════════════════════════
+const API_URL = "http://localhost:8000";
+let acceptedCount = 0, rejectedCount = 0, lastReview = null, lastOriginalCode = "";
+
+const el = id => document.getElementById(id);
+
+function showToast(msg) {
+  const t = el("toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._t); t._t = setTimeout(() => t.style.display = "none", 2400);
+}
+function setStatus(s) {
+  const pill = el("status-pill");
+  el("status-text").textContent = s;
+  pill.className = "status-pill";
+  if (s === "Ready") pill.classList.add("ready");
+  else if (s === "Reviewing") pill.classList.add("reviewing");
+  else if (s === "Error") pill.classList.add("error");
+}
+function esc(t) {
+  if (t == null) return "";
+  return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+function setScore(score) {
+  const ring = el("score-ring"), rv = el("score-ring-val");
+  const pv = el("score-panel-value"), hv = el("score-value");
+  const circ = 175.9; // 2πr where r=28
+  ring.style.strokeDashoffset = circ - (score / 100) * circ;
+  rv.textContent = score; pv.textContent = score; hv.textContent = score;
+  const cls = score >= 75 ? "green" : score >= 45 ? "yellow" : "red";
+  ring.className = "score-ring-fill ring-" + cls;
+  pv.className = "score-big c-" + cls;
+  hv.style.color = cls === "green" ? "var(--green)" : cls === "yellow" ? "var(--yellow)" : "var(--red)";
+  hv.style.textShadow = cls === "green" ? "0 0 15px rgba(0,229,160,0.6)" : cls === "yellow" ? "0 0 15px rgba(255,199,58,0.5)" : "0 0 15px rgba(255,74,110,0.5)";
+}
+
+async function analyzeCode() {
+  const code = el("code-input").value;
+  const review = el("review-scroll"), btn = el("analyze-btn");
+  if (!code.trim()) { showToast("Please paste some code first"); return; }
+  btn.disabled = true; btn.classList.add("loading");
+  btn.lastChild.textContent = " Analyzing...";
+  setStatus("Reviewing");
+  review.innerHTML = `<div style="color:var(--text-dim);font-size:12px;padding:20px 4px;text-align:center;letter-spacing:0.5px">Running analysis...</div>`;
+  try {
+    const res = await fetch(API_URL + "/review", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, language: "auto", strictness: "balanced", repo: "default" })
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    lastReview = data; lastOriginalCode = code;
+    renderReview(data); setStatus("Ready"); loadRecentCodes();
+  } catch (err) {
+    review.innerHTML = `<div class="issue sev-critical"><div style="color:var(--red);font-size:12px;font-weight:700;margin-bottom:6px;letter-spacing:0.5px">Backend Unreachable</div><div style="color:var(--text-sec);font-size:11.5px">Start server: <code style="background:rgba(2,6,20,0.8);padding:2px 7px;border-radius:4px;font-size:11px">uvicorn main:app --reload</code></div></div>`;
+    setStatus("Error"); showToast("Review failed — backend unreachable");
+  } finally {
+    btn.disabled = false; btn.classList.remove("loading");
+    btn.lastChild.textContent = " Run Review";
+  }
+}
+
+function renderReview(data) {
+  const score = Number(data.score || 0);
+  const issues = [...(data.errors||[]), ...(data.suggestions||[]), ...(data.praises||[])];
+  setScore(score);
+  const lang = esc(String(data.resolved_language || data.detected_language || "unknown"));
+  el("detected-lang").innerHTML = `<svg width="6" height="6" viewBox="0 0 6 6"><circle cx="3" cy="3" r="3" fill="currentColor" opacity="0.7"/></svg> ${lang}`;
+  let html = "";
+  if (data.fixed_code && data.fixed_code.trim() !== (lastOriginalCode||"").trim()) {
+    html += `<div class="fix-banner"><div class="fix-banner-text">✦ Auto-fix available</div><button class="fix-btn js-apply-fix">Apply Fix</button></div>`;
+  }
+  if (!issues.length) {
+    html += `<div style="text-align:center;padding:20px 0;color:var(--text-dim);font-size:12px;letter-spacing:0.5px"><div style="font-size:24px;margin-bottom:8px;color:var(--green);text-shadow:0 0 20px rgba(0,229,160,0.5)">✓</div>No issues — clean code!</div>`;
+  } else {
+    const errs = (data.errors||[]).length, sugs = (data.suggestions||[]).length, prs = (data.praises||[]).length;
+    html += `<div style="display:flex;gap:7px;flex-wrap:wrap;padding:2px 0">
+      ${errs ? `<span class="chip chip-red">${errs} error${errs>1?"s":""}</span>` : ""}
+      ${sugs ? `<span class="chip chip-blue">${sugs} suggestion${sugs>1?"s":""}</span>` : ""}
+      ${prs  ? `<span class="chip chip-green">${prs} praise${prs>1?"s":""}</span>` : ""}
+    </div>`;
+    issues.forEach((issue, idx) => {
+      const sev = issue.severity || "suggestion", cat = issue.category || "general";
+      const can = sev==="critical"||sev==="warning"||sev==="suggestion";
+      html += `<div class="issue sev-${esc(sev)}" data-issue-index="${idx}">
+        <div class="issue-header">
+          <span class="sev-badge ${esc(sev)}">${esc(sev)}</span>
+          <span class="cat-badge">${esc(cat)}</span>
+          <span class="line-badge">L${Number(issue.line||1)}</span>
+        </div>
+        <div class="issue-comment">${esc(issue.comment||"No details")}</div>
+        ${issue.suggestion ? `<pre class="issue-suggestion">${esc(issue.suggestion)}</pre>` : ""}
+        <div class="issue-actions">
+          ${can ? `<button class="issue-btn accept js-feedback" data-action="accepted">✓ Accept</button>` : `<button class="issue-btn accept" disabled>Accept</button>`}
+          <button class="issue-btn reject js-feedback" data-action="rejected">✕ Reject</button>
+        </div>
+      </div>`;
+    });
+  }
+  el("review-scroll").innerHTML = html;
+}
+
+function applyLatestFix() {
+  if (!lastReview?.fixed_code) { showToast("No fix available"); return; }
+  el("code-input").value = lastReview.fixed_code; showToast("Fix applied to editor");
+}
+
+async function sendFeedbackFromCard(card, action) {
+  if (!lastReview) return;
+  const idx = Number(card.getAttribute("data-issue-index"));
+  const issue = ([...(lastReview.errors||[]), ...(lastReview.suggestions||[]), ...(lastReview.praises||[])][idx])||{};
+  const btns = card.querySelectorAll(".js-feedback");
+  btns.forEach(b => b.disabled = true);
+  try {
+    const res = await fetch(API_URL + "/feedback", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ repo:"default", session_id:lastReview.session_id||null, comment_id:String(issue.id||""), comment:String(issue.comment||""), category:String(issue.category||"general"), action })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    if (action==="accepted") { acceptedCount++; el("accepted-count").textContent=String(acceptedCount); }
+    else { rejectedCount++; el("rejected-count").textContent=String(rejectedCount); el("suppressed-count").textContent=String(Math.floor(rejectedCount/2)); }
+    card.querySelector(".issue-actions").outerHTML = `<div class="feedback-done ${action==="accepted"?"accepted":"rejected"}">${action==="accepted"?"✓ Accepted":"✕ Rejected"}</div>`;
+    showToast("Feedback saved: " + action);
+  } catch { btns.forEach(b => b.disabled=false); showToast("Feedback failed"); }
+}
+
+async function loadRecentCodes() {
+  const box = el("recent-list");
+  box.innerHTML = `<div style="color:var(--text-dim);font-size:11px;padding:6px 2px;letter-spacing:0.5px">Loading...</div>`;
+  try {
+    const res = await fetch(API_URL + "/recent/default");
+    if (!res.ok) throw new Error();
+    const data = await res.json(), sessions = data.sessions||[];
+    if (!sessions.length) { box.innerHTML = `<div style="color:var(--text-dim);font-size:11px;padding:6px 2px">No recent sessions</div>`; return; }
+    box.innerHTML = sessions.map((s,i) => `<div class="recent-item" data-code-index="${i}"><div class="ri-top"><span class="ri-lang">${esc(s.language||"unknown")}</span><span class="ri-score">${Number(s.score||0)}</span></div><div class="ri-date">${esc(s.created_at||"")}</div></div>`).join("");
+    box._sessions = sessions;
+  } catch { box.innerHTML = `<div style="color:var(--text-dim);font-size:11px;padding:6px 2px">Unable to load</div>`; }
+}
+
+function restoreRecent(idx) {
+  const s = (el("recent-list")._sessions||[])[idx];
+  if (s?.code) { el("code-input").value = s.code; showToast("Recent code restored"); }
+}
+
+document.addEventListener("click", e => {
+  if (e.target?.id==="analyze-btn") analyzeCode();
+  if (e.target?.id==="refresh-recent") loadRecentCodes();
+  if (e.target?.classList.contains("js-apply-fix")) applyLatestFix();
+  if (e.target?.classList.contains("js-feedback")) {
+    const card = e.target.closest(".issue"), action = e.target.getAttribute("data-action");
+    if (card && action) sendFeedbackFromCard(card, action);
+  }
+  if (e.target?.classList.contains("recent-item")) {
+    const idx = Number(e.target.getAttribute("data-code-index"));
+    if (!isNaN(idx)) restoreRecent(idx);
+  }
+});
+
+loadRecentCodes();
+</script>
+</body>
+</html>

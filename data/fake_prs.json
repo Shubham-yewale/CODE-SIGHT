@@ -1,0 +1,34 @@
+[
+  {
+    "id": "pr-001",
+    "title": "Add user authentication endpoint",
+    "author": "alice",
+    "repo": "default",
+    "created_at": "2025-04-10T09:00:00Z",
+    "diff": "--- a/auth.py\n+++ b/auth.py\n@@ -1,10 +1,35 @@\n+import hashlib\n+import sqlite3\n+from flask import request, jsonify\n+\n+def login(username, password):\n+    \"\"\"Authenticate a user and return a session token.\"\"\"\n+    conn = sqlite3.connect('users.db')\n+    cursor = conn.cursor()\n+    query = f\"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'\"\n+    cursor.execute(query)\n+    user = cursor.fetchone()\n+    if user:\n+        token = hashlib.md5(username.encode()).hexdigest()\n+        return jsonify({'token': token, 'status': 'ok'})\n+    return jsonify({'status': 'error'}), 401"
+  },
+  {
+    "id": "pr-002",
+    "title": "Refactor data processing pipeline",
+    "author": "bob",
+    "repo": "default",
+    "created_at": "2025-04-11T14:30:00Z",
+    "diff": "--- a/pipeline.py\n+++ b/pipeline.py\n@@ -5,20 +5,40 @@\n+import pandas as pd\n+import numpy as np\n+from typing import List, Optional\n+\n+class DataPipeline:\n+    \"\"\"Processes raw data through validation, transformation, and aggregation stages.\"\"\"\n+\n+    def __init__(self, config: dict):\n+        self.config = config\n+        self.errors = []\n+\n+    def validate(self, df: pd.DataFrame) -> bool:\n+        required_cols = self.config.get('required_columns', [])\n+        missing = [c for c in required_cols if c not in df.columns]\n+        if missing:\n+            self.errors.append(f'Missing columns: {missing}')\n+            return False\n+        return True\n+\n+    def transform(self, df):\n+        for i in range(len(df)):\n+            row = df.iloc[i]\n+            df.iloc[i]['value'] = row['value'] * 1.1\n+        return df"
+  },
+  {
+    "id": "pr-003",
+    "title": "Add caching layer to API responses",
+    "author": "carol",
+    "repo": "default",
+    "created_at": "2025-04-12T10:15:00Z",
+    "diff": "--- a/cache.py\n+++ b/cache.py\n@@ -0,0 +1,45 @@\n+import time\n+import functools\n+\n+_cache = {}\n+\n+def cache_response(ttl=300):\n+    \"\"\"\n+    Decorator to cache function results with TTL.\n+    Args:\n+        ttl: Time to live in seconds (default 300)\n+    \"\"\"\n+    def decorator(func):\n+        @functools.wraps(func)\n+        def wrapper(*args, **kwargs):\n+            key = str(args) + str(kwargs)\n+            now = time.time()\n+            if key in _cache:\n+                value, expiry = _cache[key]\n+                if now < expiry:\n+                    return value\n+            result = func(*args, **kwargs)\n+            _cache[key] = (result, now + ttl)\n+            return result\n+        return wrapper\n+    return decorator"
+  },
+  {
+    "id": "pr-004",
+    "title": "Implement async task queue",
+    "author": "dan",
+    "repo": "default",
+    "created_at": "2025-04-13T16:00:00Z",
+    "diff": "--- a/tasks.py\n+++ b/tasks.py\n@@ -0,0 +1,50 @@\n+import asyncio\n+import logging\n+from typing import Callable, Any\n+\n+logger = logging.getLogger(__name__)\n+\n+class TaskQueue:\n+    \"\"\"Async task queue with configurable concurrency.\"\"\"\n+\n+    def __init__(self, max_workers: int = 4):\n+        self.max_workers = max_workers\n+        self._queue = asyncio.Queue()\n+        self._workers = []\n+\n+    async def enqueue(self, func: Callable, *args: Any, **kwargs: Any) -> None:\n+        await self._queue.put((func, args, kwargs))\n+\n+    async def _worker(self) -> None:\n+        while True:\n+            func, args, kwargs = await self._queue.get()\n+            try:\n+                await func(*args, **kwargs)\n+            except Exception as e:\n+                logger.error(f'Task failed: {e}', exc_info=True)\n+            finally:\n+                self._queue.task_done()\n+\n+    async def start(self) -> None:\n+        self._workers = [asyncio.create_task(self._worker()) for _ in range(self.max_workers)]\n+\n+    async def stop(self) -> None:\n+        await self._queue.join()\n+        for w in self._workers:\n+            w.cancel()"
+  }
+]
